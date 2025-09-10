@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Interactive Image Gallery</title>
+  <style>
+    :root{
+      --bg:#0f1724; /* slate-900 */
+      --card:#0b1220;
+      --muted:#94a3b8;
+      --accent:#7c3aed; /* purple-600 */
+      --glass: rgba(255,255,255,0.03);
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;color:#e6eef8;background:linear-gradient(180deg,var(--bg), #071021 120%);min-height:100vh}
+
+    header{display:flex;align-items:center;gap:16px;padding:20px;max-width:1200px;margin:0 auto}
+    .brand{display:flex;align-items:center;gap:12px}
+    .logo{width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#4f46e5);display:grid;place-items:center;font-weight:700;color:white}
+    h1{margin:0;font-size:1.125rem}
+    p.lead{margin:0;color:var(--muted);font-size:0.95rem}
+
+    .controls{margin:10px auto 24px;max-width:1200px;padding:0 20px;display:flex;gap:12px;align-items:center}
+    .search{flex:1}
+    input[type="search"], select{width:100%;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);background:var(--card);color:inherit}
+    .tags{display:flex;gap:8px;flex-wrap:wrap}
+    .tag{padding:8px 12px;border-radius:999px;background:var(--glass);border:1px solid rgba(255,255,255,0.03);cursor:pointer}
+    .tag.active{background:linear-gradient(90deg,var(--accent),#5b21b6);color:white}
+
+    main{max-width:1200px;margin:0 auto;padding:0 20px 70px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+    .card{position:relative;border-radius:12px;overflow:hidden;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);box-shadow:0 6px 20px rgba(2,6,23,0.6);cursor:pointer}
+    .card img{width:100%;height:220px;object-fit:cover;display:block;transition:transform .35s ease}
+    .card:hover img{transform:scale(1.04)}
+    .caption{position:absolute;left:12px;right:12px;bottom:12px;padding:8px 10px;border-radius:10px;background:linear-gradient(180deg, rgba(0,0,0,0.35), rgba(0,0,0,0.55));color:white;font-size:0.95rem;display:flex;justify-content:space-between;align-items:center}
+    .meta{display:flex;gap:10px;align-items:center}
+
+    /* Lightbox */
+    .lightbox{position:fixed;inset:0;background:rgba(2,6,23,0.8);display:none;align-items:center;justify-content:center;padding:20px;z-index:100}
+    .lightbox.open{display:flex}
+    .lb-inner{max-width:1100px;max-height:92vh;width:100%;background:linear-gradient(180deg,#071022, #081428);border-radius:12px;overflow:hidden;display:grid;grid-template-columns:1fr 340px}
+    .lb-media{position:relative;display:grid;place-items:center;background:black}
+    .lb-media img{max-width:100%;max-height:92vh;object-fit:contain}
+    .lb-side{padding:18px;color:var(--muted);display:flex;flex-direction:column;gap:12px}
+    .lb-title{color:white;font-weight:600;font-size:1.05rem}
+    .lb-desc{font-size:0.95rem;line-height:1.45}
+    .lb-actions{margin-top:auto;display:flex;gap:8px}
+    .btn{padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.05);background:var(--card);color:inherit;cursor:pointer}
+    .btn.primary{background:linear-gradient(90deg,var(--accent),#4f46e5);color:white;border:none}
+    .nav-btn{position:absolute;top:50%;transform:translateY(-50%);background:rgba(0,0,0,0.35);border-radius:999px;border:none;width:44px;height:44px;display:grid;place-items:center;color:white;cursor:pointer}
+    .nav-btn.left{left:14px}
+    .nav-btn.right{right:14px}
+
+    /* small screens */
+    @media (max-width:900px){
+      .lb-inner{grid-template-columns:1fr}
+      .lb-side{max-height:36vh;overflow:auto}
+      .card img{height:170px}
+    }
+
+    /* focus outline for accessibility */
+    :focus{outline:3px solid rgba(124,58,237,0.3);outline-offset:2px}
+
+    footer{max-width:1200px;margin:40px auto;padding:0 20px;color:var(--muted);font-size:0.9rem}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">IG</div>
+      <div>
+        <h1>Interactive Image Gallery</h1>
+        <p class="lead">Responsive grid • keyboard nav • lightbox • filtering • lazy loading</p>
+      </div>
+    </div>
+  </header>
+
+  <div class="controls">
+    <div class="search">
+      <input id="q" type="search" placeholder="Search captions or authors..." aria-label="Search images">
+    </div>
+    <div style="width:160px">
+      <select id="sort" aria-label="Sort images">
+        <option value="new">Newest</option>
+        <option value="old">Oldest</option>
+        <option value="alpha">A → Z</option>
+      </select>
+    </div>
+  </div>
+
+  <div style="max-width:1200px;margin:0 auto;padding:0 20px 12px">
+    <div class="tags" role="tablist" aria-label="Filter by tag">
+      <button class="tag active" data-tag="all">All</button>
+      <button class="tag" data-tag="nature">Nature</button>
+      <button class="tag" data-tag="city">City</button>
+      <button class="tag" data-tag="people">People</button>
+      <button class="tag" data-tag="abstract">Abstract</button>
+    </div>
+  </div>
+
+  <main>
+    <section class="grid" id="gallery" aria-live="polite">
+      <!-- JS will populate cards here -->
+    </section>
+  </main>
+
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-hidden="true">
+    <button class="nav-btn left" id="prev" aria-label="Previous image">◀</button>
+    <div class="lb-inner" role="document">
+      <div class="lb-media">
+        <img id="lb-image" alt="">
+      </div>
+      <aside class="lb-side">
+        <div class="lb-title" id="lb-title"></div>
+        <div class="lb-desc" id="lb-desc"></div>
+        <div class="lb-meta" id="lb-meta"></div>
+        <div class="lb-actions">
+          <a id="download" class="btn" download>Download</a>
+          <button id="fullscreenBtn" class="btn">Fullscreen</button>
+          <button id="close" class="btn primary">Close</button>
+        </div>
+      </aside>
+    </div>
+    <button class="nav-btn right" id="next" aria-label="Next image">▶</button>
+  </div>
+
+  <footer>
+    Tip: Use arrow keys ← → to navigate, Esc to close. Images use placeholder service (picsum.photos) — replace with your URLs.
+  </footer>
+
+  <script>
+    // Sample dataset (replace image URLs with your own). Each item: src, thumb, title, desc, tags, author, date
+    const images = Array.from({length:16}).map((_,i)=>{
+      const id = 100 + i;
+      const tags = ["nature","city","people","abstract"][i % 4];
+      return {
+        id,
+        src: `https://picsum.photos/id/${id}/1600/1000`,
+        thumb: `https://picsum.photos/id/${id}/600/400`,
+        title: `Sample image ${i+1}`,
+        desc: `A beautiful example of ${tags} photography. Image ID ${id}.`,
+        tags:[tags],
+        author: ['Alex','Jordan','Sam','Taylor'][i%4],
+        date: new Date(Date.now() - i*86400000).toISOString() // descending dates
+      }
+    })
+
+    // State
+    let filtered = [...images]
+    let currentIndex = 0
+
+    const gallery = document.getElementById('gallery')
+    const q = document.getElementById('q')
+    const tagsEl = document.querySelectorAll('.tag')
+    const sortEl = document.getElementById('sort')
+
+    function renderGrid(items){
+      gallery.innerHTML = ''
+      const frag = document.createDocumentFragment()
+      items.forEach((it, idx)=>{
+        const card = document.createElement('article')
+        card.className = 'card'
+        card.tabIndex = 0
+        card.setAttribute('data-index', idx)
+        card.setAttribute('data-id', it.id)
+        card.setAttribute('data-tags', it.tags.join(','))
+        card.innerHTML = `
+          <img loading="lazy" src="${it.thumb}" alt="${it.title} by ${it.author}">
+          <div class="caption">
+            <div>${it.title}</div>
+            <div class="meta">${it.author} • ${new Date(it.date).toLocaleDateString()}</div>
+          </div>
+        `
+        // open lightbox on click
+        card.addEventListener('click', ()=>openLightbox(idx))
+        card.addEventListener('keydown', (e)=>{ if(e.key === 'Enter' || e.key === ' ') openLightbox(idx) })
+        frag.appendChild(card)
+      })
+      gallery.appendChild(frag)
+    }
+
+    // Filtering & Search
+    function applyFilters(){
+      const qv = q.value.trim().toLowerCase()
+      const activeTag = document.querySelector('.tag.active').dataset.tag
+      filtered = images.filter(it=>{
+        const matchesTag = activeTag === 'all' || it.tags.includes(activeTag)
+        const text = (it.title + ' ' + it.desc + ' ' + it.author).toLowerCase()
+        const matchesQ = !qv || text.includes(qv)
+        return matchesTag && matchesQ
+      })
+      applySort()
+      renderGrid(filtered)
+    }
+
+    // Sorting
+    function applySort(){
+      const v = sortEl.value
+      if(v === 'new') filtered.sort((a,b)=> new Date(b.date)-new Date(a.date))
+      else if(v === 'old') filtered.sort((a,b)=> new Date(a.date)-new Date(b.date))
+      else if(v === 'alpha') filtered.sort((a,b)=> a.title.localeCompare(b.title))
+    }
+
+    // Tag clicks
+    tagsEl.forEach(btn=>btn.addEventListener('click', ()=>{
+      document.querySelectorAll('.tag').forEach(t=>t.classList.remove('active'))
+      btn.classList.add('active')
+      applyFilters()
+    }))
+
+    q.addEventListener('input', ()=>applyFilters())
+    sortEl.addEventListener('change', ()=>{ applySort(); renderGrid(filtered) })
+
+    // Lightbox
+    const lb = document.getElementById('lightbox')
+    const lbImg = document.getElementById('lb-image')
+    const lbTitle = document.getElementById('lb-title')
+    const lbDesc = document.getElementById('lb-desc')
+    const lbMeta = document.getElementById('lb-meta')
+    const download = document.getElementById('download')
+    const closeBtn = document.getElementById('close')
+    const nextBtn = document.getElementById('next')
+    const prevBtn = document.getElementById('prev')
+    const fsBtn = document.getElementById('fullscreenBtn')
+
+    function openLightbox(index){
+      currentIndex = index
+      const item = filtered[index]
+      if(!item) return
+      lbImg.src = item.src
+      lbImg.alt = item.title
+      lbTitle.textContent = item.title
+      lbDesc.textContent = item.desc
+      lbMeta.textContent = `${item.author} • ${new Date(item.date).toLocaleString()}`
+      download.href = item.src
+      download.setAttribute('download', `${item.title.replace(/\s+/g,'_')}.jpg`)
+      lb.classList.add('open')
+      lb.setAttribute('aria-hidden','false')
+      // trap focus
+      closeBtn.focus()
+    }
+
+    function closeLightbox(){
+      lb.classList.remove('open')
+      lb.setAttribute('aria-hidden','true')
+    }
+
+    function showNext(){
+      currentIndex = (currentIndex + 1) % filtered.length
+      openLightbox(currentIndex)
+    }
+    function showPrev(){
+      currentIndex = (currentIndex - 1 + filtered.length) % filtered.length
+      openLightbox(currentIndex)
+    }
+
+    nextBtn.addEventListener('click', showNext)
+    prevBtn.addEventListener('click', showPrev)
+    closeBtn.addEventListener('click', closeLightbox)
+
+    // keyboard navigation
+    document.addEventListener('keydown', (e)=>{
+      if(lb.classList.contains('open')){
+        if(e.key === 'ArrowRight') showNext()
+        else if(e.key === 'ArrowLeft') showPrev()
+        else if(e.key === 'Escape') closeLightbox()
+      }
+    })
+
+    // click outside to close
+    lb.addEventListener('click', (e)=>{
+      if(e.target === lb) closeLightbox()
+    })
+
+    // Fullscreen (basic)
+    fsBtn.addEventListener('click', async ()=>{
+      try{
+        if(!document.fullscreenElement){
+          await document.documentElement.requestFullscreen()
+        } else {
+          await document.exitFullscreen()
+        }
+      }catch(err){console.warn(err)}
+    })
+
+    // Touch: simple swipe detection for lightbox
+    ;(function(){
+      let startX = 0, endX = 0
+      const media = document.querySelector('.lb-media')
+      media.addEventListener('touchstart', e=> startX = e.changedTouches[0].clientX)
+      media.addEventListener('touchend', e=>{
+        endX = e.changedTouches[0].clientX
+        if(endX - startX > 50) showPrev()
+        else if(startX - endX > 50) showNext()
+      })
+    })()
+
+    // Init
+    applyFilters()
+
+    // Accessibility: ensure keyboard users can tab to nav buttons
+    nextBtn.tabIndex = 0
+    prevBtn.tabIndex = 0
+
+    // Expose small API for developer console
+    window.IG = {images, openLightbox}
+  </script>
+</body>
+</html>
